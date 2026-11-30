@@ -12,60 +12,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract project
-        run: |
-          mkdir -p extracted
-          unzip -q JARVIS-Android-Project.zip -d extracted
-          find extracted -maxdepth 4 -type f | head -200
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: actions/setup-node@v4
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          node-version: '20'
+          gradle-version: '8.7'
 
-      - name: Locate and build Android project
-        shell: bash
+      - name: Extract project
         run: |
-          set -euo pipefail
+          mkdir -p extracted
+          unzip -q JARVIS-Android-Project.zip -d extracted
+          test -f extracted/JARVIS-Android/settings.gradle
+          test -f extracted/JARVIS-Android/app/build.gradle
 
-          PACKAGE_FILE="$(find "$GITHUB_WORKSPACE/extracted" -name package.json -type f -print -quit)"
-          GRADLE_WRAPPER="$(find "$GITHUB_WORKSPACE/extracted" -name gradlew -type f -print -quit)"
+      - name: Build APK
+        run: |
+          gradle -p extracted/JARVIS-Android assembleDebug --no-daemon
 
-          if [ -n "$PACKAGE_FILE" ]; then
-            PROJECT_DIR="$(dirname "$PACKAGE_FILE")"
-            cd "$PROJECT_DIR"
-            npm install
-
-            if grep -q '"@capacitor/' package.json; then
-              npx cap sync android
-            fi
-
-            if [ -f android/gradlew ]; then
-              cd android
-            elif [ -n "$GRADLE_WRAPPER" ]; then
-              cd "$(dirname "$GRADLE_WRAPPER")"
-            else
-              echo "ERRO: gradlew não encontrado."
-              exit 1
-            fi
-          elif [ -n "$GRADLE_WRAPPER" ]; then
-            cd "$(dirname "$GRADLE_WRAPPER")"
-          else
-            echo "ERRO: não encontrei package.json nem gradlew."
-            find "$GITHUB_WORKSPACE/extracted" -maxdepth 5 -type f
-            exit 1
-          fi
-
-          chmod +x ./gradlew
-          ./gradlew assembleDebug
-
-      - uses: actions/upload-artifact@v4
-        if: success()
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: JAVIS-APK
-          path: extracted/**/build/outputs/apk/debug/*.apk
+          path: extracted/JARVIS-Android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
